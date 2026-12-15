@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Tireur du Sahel — Entraînement clavier</title>
+<meta name="theme-color" content="#241531">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tireur du Sahel">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&family=Space+Mono:wght@400;700&display=swap');
@@ -122,6 +130,7 @@
   }
   .pause-toggle:hover{ background:rgba(122,127,79,.35); }
 
+
   #mute-btn{
     font-family:'Space Mono',monospace; font-size:15px; color:var(--cream);
     background:rgba(20,15,10,.5); border:1px solid rgba(122,127,79,.4);
@@ -162,8 +171,8 @@
     </div>
     <div class="hud-block" style="text-align:center;">
       <div class="hud-label">Mission</div>
-      <div class="hud-value" id="level-val" style="font-size:18px;">Recrue</div>
-      <div class="hud-label" id="mission-progress" style="margin-top:2px;">0 / 8</div>
+      <div class="hud-value" id="level-val" style="font-size:18px;">Mission 1</div>
+      <div class="hud-label" id="mission-progress" style="margin-top:2px;">0 / 10</div>
     </div>
     <div class="hud-block" style="text-align:right; display:flex; align-items:flex-start; gap:14px;">
       <div>
@@ -183,7 +192,14 @@
     <p>Un détachement isolé dans les dunes. Les ordres tombent du ciel, lettre par lettre —
     tapez-les vite et sans erreur avant qu'ils n'atteignent la position. Chaque mot abattu compte.</p>
     <button class="mission-btn" id="start-btn">Prendre position</button>
+    <button id="install-btn" style="display:none; margin-top:12px; background:transparent; color:var(--cream); border:1px solid var(--khaki); border-radius:4px; padding:9px 18px; font-family:'Rajdhani',sans-serif; font-weight:700; letter-spacing:.06em; cursor:pointer;">📲 Installer sur mon appareil</button>
+    <div id="ios-hint" style="display:none; margin-top:12px; font-size:12px; color:var(--khaki);">Sur iPhone : touche Partager, puis « Sur l’écran d’accueil »</div>
     <div class="stats" id="best-score-line" style="margin-top:16px;"></div>
+    <div style="margin-top:22px; font-size:12px;">
+      <a href="./confidentialite.html" style="color:var(--khaki); text-decoration:none;">Confidentialité</a>
+      <span style="color:var(--khaki-dark); margin:0 8px;">·</span>
+      <a href="./cgu.html" style="color:var(--khaki); text-decoration:none;">CGU</a>
+    </div>
   </div>
 
   <div class="overlay hidden" id="account-overlay">
@@ -213,6 +229,17 @@
     <h1>Pause</h1>
     <p>La mission est suspendue. Reprends quand tu es prêt.</p>
     <button class="mission-btn" id="resume-btn">Reprendre</button>
+  </div>
+
+  <div class="overlay hidden" id="update-overlay">
+    <h1>Mise à <span class="accent">jour</span></h1>
+    <div class="stats" id="update-version" style="margin-bottom:12px;"></div>
+    <ul id="update-notes" style="text-align:left; max-width:420px; line-height:1.6; margin:0 0 20px; padding-left:20px;"></ul>
+    <button class="mission-btn" id="update-ok">C’est parti</button>
+  </div>
+  <div id="update-banner" style="display:none; position:fixed; left:0; right:0; bottom:0; z-index:60; background:#c9622b; color:#fff; text-align:center; padding:10px 12px; font-family:'Rajdhani',sans-serif; font-weight:700; letter-spacing:.04em;">
+    🔄 Nouvelle mise à jour disponible
+    <button id="update-now" style="margin-left:10px; background:#fff; color:#4d5133; border:none; border-radius:3px; padding:6px 14px; font-family:'Rajdhani',sans-serif; font-weight:700; cursor:pointer;">Mettre à jour</button>
   </div>
 </div>
 
@@ -280,6 +307,8 @@
       currentUser = session ? session.user : null;
       refreshAccountUI();
     });
+  } else {
+    refreshAccountUI();
   }
 
   document.getElementById('account-btn').addEventListener('click', ()=>{
@@ -371,18 +400,20 @@
     "cuisine","jardin","lecture","famille","couleur","image","papier","ballon","miroir","fenetre"];
   const BANK_MID = ["algorithme","fonction","variable","logiciel","processeur","interface","protocole","script","boucle","compilateur",
     "renaissance","continent","democratie","civilisation","philosophie","litterature","architecture","revolution",
-    "geographie","biologie","chimie","physique","economie","medecine","astronomie","geologie","linguistique"];
+    "geographie","biologie","chimie","physique","economie","medecine","astronomie","geologie","linguistique",
+    "git","push","pull","clone","commit","merge","branch","checkout","fetch","status",
+    "install","update","build","deploy","start","stop","run","sudo","mkdir","clear"];
   const BANK_HARD = ["cybersecurite","chiffrement","recursivite","framework","exception","virtualisation","cryptographie",
     "constitution","independance","mondialisation","archeologie","anthropologie",
     "intelligence","statistique","probabilite","thermodynamique","photosynthese","stratosphere"];
 
   const MISSIONS = [
-    {pool:()=>BANK_EASY,                                spawnInterval:2700, speedMin:15, speedMax:19, target:12},
-    {pool:()=>BANK_EASY,                                spawnInterval:2450, speedMin:18, speedMax:23, target:16},
-    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:2200, speedMin:21, speedMax:27, target:20},
-    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:1980, speedMin:25, speedMax:31, target:24},
-    {pool:()=>BANK_EASY.concat(BANK_MID,BANK_HARD),     spawnInterval:1780, speedMin:29, speedMax:36, target:28},
-    {pool:()=>BANK_EASY.concat(BANK_MID,BANK_HARD),     spawnInterval:1600, speedMin:33, speedMax:41, target:32},
+    {pool:()=>BANK_EASY,                                spawnInterval:2700, speedMin:15, speedMax:19, target:10},
+    {pool:()=>BANK_EASY,                                spawnInterval:2470, speedMin:17, speedMax:21, target:13},
+    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:2260, speedMin:19, speedMax:24, target:16},
+    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:2070, speedMin:22, speedMax:27, target:19},
+    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:1900, speedMin:24, speedMax:30, target:22},
+    {pool:()=>BANK_EASY.concat(BANK_MID,BANK_HARD),     spawnInterval:1750, speedMin:27, speedMax:34, target:25},
   ];
 
   function getMission(level){
@@ -390,15 +421,15 @@
     const m = MISSIONS[idx];
     const extra = Math.max(0, level-MISSIONS.length);
     
-    // Accélération progressive : à partir du niveau 2, +1% plus rapide par niveau
-    const accelerator = level >= 2 ? Math.pow(1.01, level-2) : 1;
+    // Accélération douce : à partir du niveau 2, +0.6% plus rapide par niveau
+    const accelerator = level >= 2 ? Math.pow(1.006, level-2) : 1;
     
     return {
       name: 'Mission ' + level, // toujours clair et numéroté
       pool: m.pool(),
-      spawnInterval: Math.max((m.spawnInterval - extra*70) / accelerator, 850),
-      speedMin: (m.speedMin + extra*3) * accelerator,
-      speedMax: (m.speedMax + extra*3) * accelerator,
+      spawnInterval: Math.max((m.spawnInterval - extra*60) / accelerator, 900),
+      speedMin: (m.speedMin + extra*2.5) * accelerator,
+      speedMax: (m.speedMax + extra*2.5) * accelerator,
       target: m.target + extra*2
     };
   }
@@ -573,6 +604,7 @@
     }
 
     document.getElementById('over-overlay').classList.remove('hidden');
+    refreshUpdateBanner();
 
     // Sauvegarde du record : dans le compte s'il existe, sinon localement sur cet appareil
     if(currentUser){
@@ -945,6 +977,75 @@
   resize();
   drawScene(0);
   requestAnimationFrame(loop);
+
+  // ---------- Installation comme application (icône sur le bureau / l'écran d'accueil) ----------
+  const installBtn = document.getElementById('install-btn');
+  let deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', e=>{
+    e.preventDefault(); deferredInstall = e; installBtn.style.display = 'inline-block';
+  });
+  installBtn.addEventListener('click', async ()=>{
+    if(!deferredInstall) return;
+    deferredInstall.prompt();
+    try{ await deferredInstall.userChoice; }catch(e){}
+    deferredInstall = null; installBtn.style.display = 'none';
+  });
+  window.addEventListener('appinstalled', ()=>{ installBtn.style.display = 'none'; });
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  if(isIOS && !isStandalone) document.getElementById('ios-hint').style.display = 'block';
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+    window.addEventListener('load', ()=>{ navigator.serviceWorker.register('./sw.js').catch(()=>{}); });
+  }
+
+  // ---------- Mises à jour : « Nouveautés » + bannière « mise à jour disponible » ----------
+  // À chaque mise à jour, on change APP_VERSION ici ET « version » dans version.json (avec la liste des nouveautés).
+  const APP_VERSION = '1.1.0';
+  const updateBanner = document.getElementById('update-banner');
+  const updateOverlay = document.getElementById('update-overlay');
+  let pendingUpdate = null;
+
+  function showWhatsNew(info){
+    document.getElementById('update-version').textContent = 'Version ' + info.version + (info.date ? ' · ' + info.date : '');
+    const list = document.getElementById('update-notes');
+    list.innerHTML = '';
+    (info.notes || []).forEach(n=>{ const li = document.createElement('li'); li.textContent = n; list.appendChild(li); });
+    updateOverlay.classList.remove('hidden');
+  }
+  document.getElementById('update-ok').addEventListener('click', ()=>updateOverlay.classList.add('hidden'));
+
+  // la bannière ne s'affiche jamais pendant une partie
+  function refreshUpdateBanner(){
+    updateBanner.style.display = (pendingUpdate && state!=='playing') ? 'block' : 'none';
+  }
+  async function applyUpdate(){
+    try{
+      if('caches' in window){ const keys = await caches.keys(); await Promise.all(keys.map(k=>caches.delete(k))); }
+    }catch(e){}
+    location.reload();
+  }
+  document.getElementById('update-now').addEventListener('click', applyUpdate);
+
+  async function checkForUpdate(initial){
+    try{
+      const res = await fetch('version.json?ts=' + Date.now(), { cache:'no-store' });
+      if(!res.ok) return;
+      const info = await res.json();
+      if(info.version !== APP_VERSION){ pendingUpdate = info; refreshUpdateBanner(); return; }
+      pendingUpdate = null; refreshUpdateBanner();
+      if(initial){
+        let seen = null, returning = false;
+        try{ seen = localStorage.getItem('tireur_sahel_seen_version'); returning = !!localStorage.getItem('tireur_sahel_best'); }catch(e){}
+        if(seen !== info.version){
+          try{ localStorage.setItem('tireur_sahel_seen_version', info.version); }catch(e){}
+          if(seen || returning) showWhatsNew(info);
+        }
+      }
+    }catch(e){ /* hors-ligne ou fichier absent : on ignore */ }
+  }
+  checkForUpdate(true);
+  setInterval(()=>checkForUpdate(false), 60000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkForUpdate(false); });
 })();
 </script>
 </body>
