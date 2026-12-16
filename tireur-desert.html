@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Tireur du Sahel — Entraînement clavier</title>
+<meta name="theme-color" content="#241531">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tireur du Sahel">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&family=Space+Mono:wght@400;700&display=swap');
@@ -55,6 +63,8 @@
     transition: font-size 0.1s; /* léger effet lors du changement */
   }
   #record-line{ color:var(--khaki); }
+  #streak-line{ color:var(--khaki); min-height:1em; }
+  #streak-line.hot{ color:var(--tracer); font-weight:700; }
   .record-beaten{ color:var(--tracer) !important; font-weight:700; }
   .score-popup{
     position:absolute; font-family:'Space Mono',monospace; font-weight:700; font-size:20px;
@@ -78,6 +88,8 @@
     border-radius:3px; min-height:1em; border:1px solid rgba(122,127,79,.35);
   }
   #target-word .done{ color:var(--tracer); }
+  #target-word.wrong{ animation:wrongShake .2s; border-color:#ff6b5a; background:rgba(120,25,15,.55); }
+  @keyframes wrongShake{ 25%{ transform:translateX(-6px); } 75%{ transform:translateX(6px); } }
 
   .overlay{
     position:absolute; inset:0; display:flex; flex-direction:column;
@@ -105,6 +117,37 @@
   }
   button.mission-btn:hover{ background:var(--tracer); }
   button.mission-btn:active{ transform:scale(.97); }
+  .overlay button.mission-btn{ min-width:230px; }
+  .overlay button.mission-btn + button.mission-btn{ margin-top:12px; }
+  button.mission-btn.ghost{
+    background:transparent; color:var(--cream); border:1px solid rgba(237,224,200,.35);
+  }
+  button.mission-btn.ghost:hover{ background:rgba(237,224,200,.12); }
+  .overlay .hint{ font-size:12px; color:var(--khaki); margin-top:12px; max-width:300px; }
+
+  #equip-overlay{ overflow-y:auto; }
+  #equip-inner{ margin:auto 0; display:flex; flex-direction:column; align-items:center; width:100%; }
+  #equip-preview{ max-width:100%; border-radius:8px; border:1px solid rgba(122,127,79,.45); margin-top:8px; }
+  .equip-title{
+    font-family:'Rajdhani',sans-serif; font-weight:700; text-transform:uppercase; letter-spacing:.16em;
+    color:var(--khaki); font-size:13px; margin:16px 0 8px;
+  }
+  .equip-row{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; max-width:470px; }
+  .equip-card{
+    width:98px; padding:8px 6px 7px; background:rgba(20,15,10,.6); color:var(--cream);
+    border:1px solid rgba(122,127,79,.35); border-radius:6px; cursor:pointer; text-align:center;
+    font-family:'Rajdhani',sans-serif; transition:border-color .15s, transform .1s;
+  }
+  .equip-card:hover{ border-color:var(--khaki); }
+  .equip-card:active{ transform:scale(.97); }
+  .equip-card.selected{ border-color:var(--tracer); box-shadow:0 0 0 1px var(--tracer) inset; }
+  .equip-card.locked{ opacity:.5; }
+  .equip-swatch{ display:flex; height:14px; border-radius:3px; overflow:hidden; margin-bottom:6px; }
+  .equip-swatch span{ flex:1; }
+  .equip-name{ font-weight:700; font-size:13px; line-height:1.15; min-height:30px; display:flex; align-items:center; justify-content:center; }
+  .equip-need{ font-family:'Space Mono',monospace; font-size:10.5px; color:var(--khaki); margin-top:3px; }
+  .equip-card.selected .equip-need{ color:var(--tracer); }
+
   .hidden{ display:none !important; }
 
   #level-flash{
@@ -121,6 +164,7 @@
     transition:background .15s;
   }
   .pause-toggle:hover{ background:rgba(122,127,79,.35); }
+
 
   #mute-btn{
     font-family:'Space Mono',monospace; font-size:15px; color:var(--cream);
@@ -158,12 +202,13 @@
         <div class="hud-label">Score</div>
         <div class="hud-value" id="score-val">0</div>
         <div class="hud-label" id="record-line" style="margin-top:2px;"></div>
+        <div class="hud-label" id="streak-line" style="margin-top:2px;"></div>
       </div>
     </div>
     <div class="hud-block" style="text-align:center;">
       <div class="hud-label">Mission</div>
-      <div class="hud-value" id="level-val" style="font-size:18px;">Recrue</div>
-      <div class="hud-label" id="mission-progress" style="margin-top:2px;">0 / 8</div>
+      <div class="hud-value" id="level-val" style="font-size:18px;">Mission 1</div>
+      <div class="hud-label" id="mission-progress" style="margin-top:2px;">0 / 10</div>
     </div>
     <div class="hud-block" style="text-align:right; display:flex; align-items:flex-start; gap:14px;">
       <div>
@@ -182,8 +227,17 @@
     <h1>Tireur du <span class="accent">Sahel</span></h1>
     <p>Un détachement isolé dans les dunes. Les ordres tombent du ciel, lettre par lettre —
     tapez-les vite et sans erreur avant qu'ils n'atteignent la position. Chaque mot abattu compte.</p>
-    <button class="mission-btn" id="start-btn">demarrer</button>
-    <div class="stats" id="best-score-line" style="margin-top:16px;"></div>
+    <button class="mission-btn" id="start-btn">Prendre position</button>
+    <button class="mission-btn ghost" id="equip-btn">🎖 Équipement</button>
+    <button id="install-btn" style="display:none; margin-top:12px; background:transparent; color:var(--cream); border:1px solid var(--khaki); border-radius:4px; padding:9px 18px; font-family:'Rajdhani',sans-serif; font-weight:700; letter-spacing:.06em; cursor:pointer;">📲 Installer sur mon appareil</button>
+    <div id="ios-hint" style="display:none; margin-top:12px; font-size:12px; color:var(--khaki);">Sur iPhone : touche Partager, puis « Sur l’écran d’accueil »</div>
+    <div class="stats" id="best-score-line" style="margin:16px 0 4px;"></div>
+    <div class="stats" id="rank-line" style="margin:0 0 4px;"></div>
+    <div style="margin-top:22px; font-size:12px;">
+      <a href="./confidentialite.html" style="color:var(--khaki); text-decoration:none;">Confidentialité</a>
+      <span style="color:var(--khaki-dark); margin:0 8px;">·</span>
+      <a href="./cgu.html" style="color:var(--khaki); text-decoration:none;">CGU</a>
+    </div>
   </div>
 
   <div class="overlay hidden" id="account-overlay">
@@ -196,6 +250,20 @@
     <button class="mission-btn" id="account-close-btn" style="margin-top:18px; background:transparent; color:var(--khaki); border:1px solid rgba(122,127,79,.4);">Fermer</button>
   </div>
 
+  <div class="overlay hidden" id="equip-overlay">
+    <div id="equip-inner">
+      <h1>Équi<span class="accent">pement</span></h1>
+      <canvas id="equip-preview" width="260" height="180"></canvas>
+      <div class="stats" id="equip-rank" style="margin:12px 0 0;"></div>
+      <div class="equip-title">Tenue</div>
+      <div class="equip-row" id="equip-outfits"></div>
+      <div class="equip-title">Arme</div>
+      <div class="equip-row" id="equip-weapons"></div>
+      <div class="stats" id="equip-next" style="margin:14px 0 14px; max-width:420px;"></div>
+      <button class="mission-btn" id="equip-close-btn">Terminé</button>
+    </div>
+  </div>
+
   <div class="overlay hidden" id="over-overlay">
     <h1>Position <span class="accent">Perdue</span></h1>
     <div class="stats">
@@ -203,16 +271,32 @@
       Bonus précision : <b id="final-precision-bonus">0</b> pts<br>
       Bonus vitesse : <b id="final-speed-bonus">0</b> pts<br>
       <b style="font-size:18px; margin-top:8px; display:block;">Score final : <span class="accent" id="final-total-score">0</span> pts</b><br>
-      <span style="font-size:12px; color:var(--khaki);">Vitesse : <b id="final-wpm">0</b> mots/min · Précision : <b id="final-acc">0</b>%</span>
+      <span style="font-size:12px; color:var(--khaki);">Vitesse : <b id="final-wpm">0</b> mots/min · Précision : <b id="final-acc">0</b>%</span><br>
+      <span style="font-size:12px; color:var(--khaki);">Meilleure série : <b id="final-streak">0</b> mots d'affilée</span>
     </div>
     <div class="stats" id="final-record-line" style="margin-top:2px;"></div>
+    <div class="stats" id="final-unlock-line" style="margin-top:-10px; color:var(--tracer);"></div>
     <button class="mission-btn" id="retry-btn">Nouvelle mission</button>
+    <button class="mission-btn ghost" id="over-home-btn">🏠 Accueil</button>
   </div>
 
   <div class="overlay hidden" id="pause-overlay">
     <h1>Pause</h1>
     <p>La mission est suspendue. Reprends quand tu es prêt.</p>
     <button class="mission-btn" id="resume-btn">Reprendre</button>
+    <button class="mission-btn ghost" id="pause-home-btn">🏠 Retour à l’accueil</button>
+    <div class="hint">Retourner à l’accueil abandonne la partie en cours.</div>
+  </div>
+
+  <div class="overlay hidden" id="update-overlay">
+    <h1>Mise à <span class="accent">jour</span></h1>
+    <div class="stats" id="update-version" style="margin-bottom:12px;"></div>
+    <ul id="update-notes" style="text-align:left; max-width:420px; line-height:1.6; margin:0 0 20px; padding-left:20px;"></ul>
+    <button class="mission-btn" id="update-ok">C’est parti</button>
+  </div>
+  <div id="update-banner" style="display:none; position:fixed; left:0; right:0; bottom:0; z-index:60; background:#c9622b; color:#fff; text-align:center; padding:10px 12px; font-family:'Rajdhani',sans-serif; font-weight:700; letter-spacing:.04em;">
+    🔄 Nouvelle mise à jour disponible
+    <button id="update-now" style="margin-left:10px; background:#fff; color:#4d5133; border:none; border-radius:3px; padding:6px 14px; font-family:'Rajdhani',sans-serif; font-weight:700; cursor:pointer;">Mettre à jour</button>
   </div>
 </div>
 
@@ -220,6 +304,38 @@
 (function(){
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d');
+
+  // ---------- Équipement : tenues, armes et grades (débloqués avec le record) ----------
+  const OUTFITS = [
+    { id:'recrue', name:'Recrue',  need:0,   uniform:'#8a7a52', uniformSh:'#6b5f3f', vest:'#54563a', helmet:'#6f6a45', boots:'#3c3324' },
+    { id:'desert', name:'Désert',  need:60,  uniform:'#c4a46c', uniformSh:'#a2844f', vest:'#8c6d3f', helmet:'#b89a62', boots:'#5a4630' },
+    { id:'foret',  name:'Forêt',   need:150, uniform:'#4f6b3a', uniformSh:'#3b5229', vest:'#2f4627', helmet:'#3f5a30', boots:'#2b241a' },
+    { id:'nuit',   name:'Nuit',    need:300, uniform:'#2e3545', uniformSh:'#222836', vest:'#1b212c', helmet:'#262d3b', boots:'#15171c' },
+    { id:'elite',  name:'Élite',   need:600, uniform:'#3b3426', uniformSh:'#2a251b', vest:'#b8912f', helmet:'#d4af37', boots:'#1d1a14' }
+  ];
+  const WEAPONS = [
+    { id:'dotation',  name:'Fusil de dotation',  need:0,   body:'#211d15', bodyW:4.5, muzzle:[50,-45], guard:[33,-36], scope:{color:'#161310', w:3, a:[24,-40], b:[34,-43]}, mag:null,      stock:'#3a2f1e', tracer:'#ffd27a', flashR:7 },
+    { id:'precision', name:'Fusil de précision', need:100, body:'#1b2430', bodyW:4,   muzzle:[60,-47], guard:[38,-37], scope:{color:'#0f141b', w:4, a:[20,-41], b:[36,-45]}, mag:null,      stock:'#2a3a4a', tracer:'#9fe8ff', flashR:6 },
+    { id:'assaut',    name:"Fusil d'assaut",     need:250, body:'#262626', bodyW:6,   muzzle:[45,-43], guard:[30,-35], scope:{color:'#7a1a12', w:3, a:[26,-42], b:[30,-43]}, mag:'#1a1a1a', stock:'#2f2a22', tracer:'#ff8a4a', flashR:10 },
+    { id:'dore',      name:'Fusil doré',         need:500, body:'#b8912f', bodyW:4.5, muzzle:[50,-45], guard:[33,-36], scope:{color:'#e8c75a', w:3, a:[24,-40], b:[34,-43]}, mag:null,      stock:'#7a5a1c', tracer:'#ffe9a0', flashR:9 }
+  ];
+  const RANKS = [
+    {need:0,name:'Recrue'},{need:30,name:'Soldat'},{need:80,name:'Caporal'},{need:150,name:'Sergent'},{need:250,name:'Lieutenant'},
+    {need:400,name:'Capitaine'},{need:700,name:'Commandant'},{need:1000,name:'Colonel'},{need:1500,name:'Général'}
+  ];
+  let loadout = { outfit:'recrue', weapon:'dotation' };
+  try{ const saved = JSON.parse(localStorage.getItem('tireur_sahel_loadout')||'null'); if(saved && saved.outfit && saved.weapon) loadout = saved; }catch(e){}
+  function saveLoadout(){ try{ localStorage.setItem('tireur_sahel_loadout', JSON.stringify(loadout)); }catch(e){} }
+  function rankFor(pts){ let r = RANKS[0]; RANKS.forEach(x=>{ if(pts>=x.need) r = x; }); return r; }
+  function nextRank(pts){ return RANKS.find(x=>x.need>pts) || null; }
+  function recordPoints(){ return getEffectiveBest().best_score || 0; }
+  function currentOutfit(){ const o = OUTFITS.find(x=>x.id===loadout.outfit); return (o && recordPoints()>=o.need) ? o : OUTFITS[0]; }
+  function currentWeapon(){ const w = WEAPONS.find(x=>x.id===loadout.weapon); return (w && recordPoints()>=w.need) ? w : WEAPONS[0]; }
+  function refreshRankLine(){
+    const el = document.getElementById('rank-line'); if(!el) return;
+    const pts = recordPoints(), r = rankFor(pts), n = nextRank(pts);
+    el.textContent = '🎖 ' + r.name + (n ? ' · prochain grade : ' + n.name + ' (' + n.need + ' pts)' : ' · grade maximum');
+  }
 
   // ---------- Supabase : compte joueur + sauvegarde de score (optionnel) ----------
   const SUPABASE_URL = 'https://omgoemyrgomxcmbqlixp.supabase.co';
@@ -250,6 +366,7 @@
     const line = document.getElementById('best-score-line');
     const best = getEffectiveBest();
     if(line) line.textContent = best.best_score>0 ? 'Ton meilleur score : ' + best.best_score + ' pts' : '';
+    refreshRankLine();
   }
 
   async function loadPersonalBest(){
@@ -280,6 +397,8 @@
       currentUser = session ? session.user : null;
       refreshAccountUI();
     });
+  } else {
+    refreshAccountUI();
   }
 
   document.getElementById('account-btn').addEventListener('click', ()=>{
@@ -349,6 +468,44 @@
       pluck(note);
     }, 1900);
   }
+  // ---------- Effets sonores (générés en direct, aucun fichier) ----------
+  function tone(type, f0, f1, dur, vol, delay){
+    const t = audioCtx.currentTime + (delay||0);
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    if(f1!==f0) o.frequency.exponentialRampToValueAtTime(f1, t+dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t+dur+0.02);
+  }
+  function noiseBurst(dur, vol, freq){
+    const len = Math.floor(audioCtx.sampleRate*dur);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i] = (Math.random()*2-1)*(1-i/len);
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=freq; bp.Q.value=0.8;
+    const g = audioCtx.createGain(); g.gain.value = vol;
+    src.connect(bp); bp.connect(g); g.connect(audioCtx.destination);
+    src.start();
+  }
+  const sfxDefs = {
+    key(){    tone('sine', 640, 560, 0.05, 0.05); },
+    shot(){   noiseBurst(0.16, 0.30, 1800); tone('sine', 190, 55, 0.16, 0.28); },
+    wrong(){  tone('square', 150, 110, 0.09, 0.05); },
+    lost(){   tone('sawtooth', 130, 60, 0.4, 0.14); },
+    level(){  [392,494,587,784].forEach((f,i)=>tone('triangle', f, f, 0.22, 0.11, i*0.09)); },
+    streak(){ [660,880].forEach((f,i)=>tone('triangle', f, f, 0.14, 0.10, i*0.07)); }
+  };
+  const sfx = {};
+  Object.keys(sfxDefs).forEach(k=>{
+    sfx[k] = ()=>{
+      if(!audioCtx || !musicOn) return;
+      try{ if(audioCtx.state==='suspended') audioCtx.resume(); sfxDefs[k](); }catch(e){}
+    };
+  });
+
   document.getElementById('mute-btn').addEventListener('click', ()=>{
     musicOn = !musicOn;
     document.getElementById('mute-btn').textContent = musicOn ? '🔊' : '🔇';
@@ -371,18 +528,20 @@
     "cuisine","jardin","lecture","famille","couleur","image","papier","ballon","miroir","fenetre"];
   const BANK_MID = ["algorithme","fonction","variable","logiciel","processeur","interface","protocole","script","boucle","compilateur",
     "renaissance","continent","democratie","civilisation","philosophie","litterature","architecture","revolution",
-    "geographie","biologie","chimie","physique","economie","medecine","astronomie","geologie","linguistique"];
+    "geographie","biologie","chimie","physique","economie","medecine","astronomie","geologie","linguistique",
+    "git","push","pull","clone","commit","merge","branch","checkout","fetch","status",
+    "install","update","build","deploy","start","stop","run","sudo","mkdir","clear"];
   const BANK_HARD = ["cybersecurite","chiffrement","recursivite","framework","exception","virtualisation","cryptographie",
     "constitution","independance","mondialisation","archeologie","anthropologie",
     "intelligence","statistique","probabilite","thermodynamique","photosynthese","stratosphere"];
 
   const MISSIONS = [
-    {pool:()=>BANK_EASY,                                spawnInterval:2700, speedMin:15, speedMax:19, target:12},
-    {pool:()=>BANK_EASY,                                spawnInterval:2450, speedMin:18, speedMax:23, target:16},
-    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:2200, speedMin:21, speedMax:27, target:20},
-    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:1980, speedMin:25, speedMax:31, target:24},
-    {pool:()=>BANK_EASY.concat(BANK_MID,BANK_HARD),     spawnInterval:1780, speedMin:29, speedMax:36, target:28},
-    {pool:()=>BANK_EASY.concat(BANK_MID,BANK_HARD),     spawnInterval:1600, speedMin:33, speedMax:41, target:32},
+    {pool:()=>BANK_EASY,                                spawnInterval:2700, speedMin:15, speedMax:19, target:10},
+    {pool:()=>BANK_EASY,                                spawnInterval:2470, speedMin:17, speedMax:21, target:13},
+    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:2260, speedMin:19, speedMax:24, target:16},
+    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:2070, speedMin:22, speedMax:27, target:19},
+    {pool:()=>BANK_EASY.concat(BANK_MID),               spawnInterval:1900, speedMin:24, speedMax:30, target:22},
+    {pool:()=>BANK_EASY.concat(BANK_MID,BANK_HARD),     spawnInterval:1750, speedMin:27, speedMax:34, target:25},
   ];
 
   function getMission(level){
@@ -390,15 +549,15 @@
     const m = MISSIONS[idx];
     const extra = Math.max(0, level-MISSIONS.length);
     
-    // Accélération progressive : à partir du niveau 2, +1% plus rapide par niveau
-    const accelerator = level >= 2 ? Math.pow(1.01, level-2) : 1;
+    // Accélération douce : à partir du niveau 2, +0.6% plus rapide par niveau
+    const accelerator = level >= 2 ? Math.pow(1.006, level-2) : 1;
     
     return {
       name: 'Mission ' + level, // toujours clair et numéroté
       pool: m.pool(),
-      spawnInterval: Math.max((m.spawnInterval - extra*70) / accelerator, 850),
-      speedMin: (m.speedMin + extra*3) * accelerator,
-      speedMax: (m.speedMax + extra*3) * accelerator,
+      spawnInterval: Math.max((m.spawnInterval - extra*60) / accelerator, 900),
+      speedMin: (m.speedMin + extra*2.5) * accelerator,
+      speedMax: (m.speedMax + extra*2.5) * accelerator,
       target: m.target + extra*2
     };
   }
@@ -414,7 +573,8 @@
   let lastTime=0;
   let charsTyped=0, charsCorrect=0, startTime=0;
   let tracers=[]; // {x1,y1,x2,y2,life}
-  let scorePopups=[]; // {x,y,life}
+  let scorePopups=[]; // {x,y,life,pts}
+  let streak=0, bestStreak=0; // série de mots enchaînés sans erreur
   let muzzleFlash=0;
   let shakeT=0;
   let wordId=0;
@@ -428,6 +588,7 @@
     spawnTimer=0; missionProgress=0; currentMission=getMission(1);
     charsTyped=0; charsCorrect=0; startTime=performance.now();
     tracers=[]; muzzleFlash=0; recentWords=[];
+    streak=0; bestStreak=0;
     updateHUD();
   }
 
@@ -445,6 +606,17 @@
       const d=document.createElement('div');
       d.className='life-bullet'+(i<lives?'':' lost');
       livesEl.appendChild(d);
+    }
+
+    // Série en cours
+    const streakEl = document.getElementById('streak-line');
+    const streakBonus = Math.min(3, Math.floor(streak/5));
+    if(streak>=2){
+      streakEl.textContent = '🔥 Série : ' + streak + (streakBonus ? '  (+' + streakBonus + ' pt/mot)' : '');
+      streakEl.classList.toggle('hot', streakBonus>0);
+    } else {
+      streakEl.textContent = '';
+      streakEl.classList.remove('hot');
     }
 
     // Record personnel affiché en direct pendant la partie — avec ou sans compte
@@ -511,8 +683,12 @@
     if(targetWord && targetWord.id===w.id) targetWord=null;
     document.getElementById('target-word').innerHTML='';
     if(hit){
-      score += 5; // 5 pts par mot, peu importe la longueur
-      scorePopups.push({x: w.x, y: w.y, life: 1.2}); // popup d'animation
+      streak++; if(streak>bestStreak) bestStreak = streak;
+      const bonusPts = Math.min(3, Math.floor(streak/5)); // +1 pt/mot tous les 5 mots enchaînés, maximum +3
+      const pts = 5 + bonusPts;
+      score += pts;
+      sfx.shot();
+      scorePopups.push({x: w.x, y: w.y, life: 1.2, pts}); // popup d'animation
       tracers.push({x1:soldierX(), y1:soldierY()-40, x2:w.x, y2:w.y, life:1});
       muzzleFlash = 1;
       shakeT = 0.15;
@@ -523,10 +699,17 @@
         currentMission = getMission(level);
         activeWords = [];
         flashLevel('Mission accomplie — ' + currentMission.name);
+        sfx.level();
+      } else if(streak%5===0){
+        const label = streak<=15 ? ' +' + bonusPts + (bonusPts>1?' pts':' pt') + ' par mot' + (bonusPts===3?' (max)':'') : '';
+        flashLevel('🔥 Série de ' + streak + ' !' + label);
+        sfx.streak();
       }
     } else {
       lives -= 1;
       shakeT = 0.35;
+      streak = 0;
+      sfx.lost();
     }
     updateHUD();
     if(lives<=0) endGame();
@@ -555,6 +738,7 @@
     document.getElementById('final-total-score').textContent = totalScore;
     document.getElementById('final-wpm').textContent = wpm;
     document.getElementById('final-acc').textContent = acc;
+    document.getElementById('final-streak').textContent = bestStreak;
 
     // Comparaison avec le record : avant et après cette partie — fonctionne sans compte
     const finalRecordEl = document.getElementById('final-record-line');
@@ -572,7 +756,17 @@
       finalRecordEl.classList.remove('record-beaten');
     }
 
+    // Déblocages obtenus grâce à ce nouveau record
+    const newBest = Math.max(previousBest, totalScore);
+    const unlockLines = [];
+    const oldRank = rankFor(previousBest), newRank = rankFor(newBest);
+    if(newRank.name !== oldRank.name) unlockLines.push('🎖 Nouveau grade : ' + newRank.name);
+    OUTFITS.forEach(o=>{ if(o.need>previousBest && o.need<=newBest) unlockLines.push('🔓 Tenue débloquée : ' + o.name); });
+    WEAPONS.forEach(w=>{ if(w.need>previousBest && w.need<=newBest) unlockLines.push('🔓 Arme débloquée : ' + w.name); });
+    document.getElementById('final-unlock-line').innerHTML = unlockLines.join('<br>');
+
     document.getElementById('over-overlay').classList.remove('hidden');
+    refreshUpdateBanner();
 
     // Sauvegarde du record : dans le compte s'il existe, sinon localement sur cet appareil
     if(currentUser){
@@ -608,12 +802,21 @@
         targetWord.typed++;
         charsCorrect++;
       } else {
-        return; // ignore mismatched key, no penalty beyond accuracy stat
+        // mauvaise touche : la série retombe à zéro, le mot tremble en rouge
+        streak = 0;
+        sfx.wrong();
+        const tw = document.getElementById('target-word');
+        tw.classList.remove('wrong'); void tw.offsetWidth; tw.classList.add('wrong');
+        setTimeout(()=>tw.classList.remove('wrong'), 220);
+        updateHUD();
+        return;
       }
     }
     renderTargetWord();
     if(targetWord.typed>=targetWord.word.length){
       destroyWord(targetWord, true);
+    } else {
+      sfx.key();
     }
     updateHUD();
   });
@@ -713,7 +916,7 @@
     tracers.forEach(t=>{
       ctx.save();
       ctx.globalAlpha = Math.max(t.life,0);
-      ctx.strokeStyle = getCSS('--tracer');
+      ctx.strokeStyle = currentWeapon().tracer;
       ctx.lineWidth=2;
       ctx.beginPath();
       ctx.moveTo(t.x1,t.y1);
@@ -731,7 +934,7 @@
       ctx.fillStyle = getCSS('--tracer');
       ctx.font = 'bold 24px "Space Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('+5', p.x, p.y - yOffset);
+      ctx.fillText('+' + (p.pts||5), p.x, p.y - yOffset);
       ctx.restore();
     });
 
@@ -745,142 +948,134 @@
     return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
   }
 
-  function drawSoldier(){
-    const sx = soldierX(), sy = soldierY();
-    const scale = 1.35;
-    ctx.save();
-    ctx.translate(sx,sy);
-    ctx.scale(scale,scale);
+  function drawSoldierSprite(c, sx, sy, scale, outfit, weapon, flash){
+    c.save();
+    c.translate(sx,sy);
+    c.scale(scale,scale);
 
-    const uniform   = '#8a7a52'; // tenue sable/kaki
-    const uniformSh = '#6b5f3f'; // ombre tenue
-    const vest      = '#54563a'; // gilet tactique olive
-    const skin      = '#c99a6b';
-    const boots     = '#3c3324';
-    const helmet    = '#6f6a45';
-    const strap     = '#332c1f';
+    const uniform = outfit.uniform, uniformSh = outfit.uniformSh, vest = outfit.vest, helmet = outfit.helmet, boots = outfit.boots;
+    const skin = '#c99a6b', strap = '#332c1f';
 
     // ombre au sol
-    ctx.beginPath();
-    ctx.ellipse(2,42,22,5,0,0,Math.PI*2);
-    ctx.fillStyle='rgba(0,0,0,0.35)';
-    ctx.fill();
+    c.beginPath();
+    c.ellipse(2,42,22,5,0,0,Math.PI*2);
+    c.fillStyle='rgba(0,0,0,0.35)';
+    c.fill();
 
     // jambes (pantalon kaki)
-    ctx.fillStyle = uniform;
-    ctx.beginPath();
-    ctx.moveTo(-13,40); ctx.lineTo(-9,0); ctx.lineTo(-1,0); ctx.lineTo(0,40); ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(3,0); ctx.lineTo(11,0); ctx.lineTo(16,40); ctx.lineTo(4,40); ctx.closePath();
-    ctx.fill();
+    c.fillStyle = uniform;
+    c.beginPath();
+    c.moveTo(-13,40); c.lineTo(-9,0); c.lineTo(-1,0); c.lineTo(0,40); c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(3,0); c.lineTo(11,0); c.lineTo(16,40); c.lineTo(4,40); c.closePath();
+    c.fill();
     // ombre jambe arrière
-    ctx.fillStyle = uniformSh;
-    ctx.beginPath();
-    ctx.moveTo(3,0); ctx.lineTo(7,0); ctx.lineTo(10,40); ctx.lineTo(4,40); ctx.closePath();
-    ctx.fill();
+    c.fillStyle = uniformSh;
+    c.beginPath();
+    c.moveTo(3,0); c.lineTo(7,0); c.lineTo(10,40); c.lineTo(4,40); c.closePath();
+    c.fill();
 
     // bottes
-    ctx.fillStyle = boots;
-    ctx.fillRect(-15,37,9,7);
-    ctx.fillRect(3,37,15,7);
+    c.fillStyle = boots;
+    c.fillRect(-15,37,9,7);
+    c.fillRect(3,37,15,7);
 
     // torse (tenue + gilet tactique)
-    ctx.fillStyle = uniform;
-    ctx.beginPath();
-    ctx.moveTo(-13,0);
-    ctx.quadraticCurveTo(-16,-30,-6,-42);
-    ctx.lineTo(10,-42);
-    ctx.quadraticCurveTo(15,-30,12,0);
-    ctx.closePath();
-    ctx.fill();
+    c.fillStyle = uniform;
+    c.beginPath();
+    c.moveTo(-13,0);
+    c.quadraticCurveTo(-16,-30,-6,-42);
+    c.lineTo(10,-42);
+    c.quadraticCurveTo(15,-30,12,0);
+    c.closePath();
+    c.fill();
 
-    ctx.fillStyle = vest;
-    ctx.beginPath();
-    ctx.moveTo(-11,-4);
-    ctx.quadraticCurveTo(-13,-28,-5,-38);
-    ctx.lineTo(7,-38);
-    ctx.quadraticCurveTo(12,-28,10,-4);
-    ctx.closePath();
-    ctx.fill();
+    c.fillStyle = vest;
+    c.beginPath();
+    c.moveTo(-11,-4);
+    c.quadraticCurveTo(-13,-28,-5,-38);
+    c.lineTo(7,-38);
+    c.quadraticCurveTo(12,-28,10,-4);
+    c.closePath();
+    c.fill();
     // poches gilet
-    ctx.fillStyle = uniformSh;
-    ctx.fillRect(-8,-20,6,8);
-    ctx.fillRect(2,-20,6,8);
+    c.fillStyle = uniformSh;
+    c.fillRect(-8,-20,6,8);
+    c.fillRect(2,-20,6,8);
     // bretelle
-    ctx.strokeStyle = strap;
-    ctx.lineWidth=3;
-    ctx.beginPath();
-    ctx.moveTo(-9,-38); ctx.lineTo(6,-6);
-    ctx.stroke();
+    c.strokeStyle = strap;
+    c.lineWidth=3;
+    c.beginPath();
+    c.moveTo(-9,-38); c.lineTo(6,-6);
+    c.stroke();
 
     // bras
-    ctx.fillStyle = uniform;
-    ctx.beginPath();
-    ctx.moveTo(9,-36); ctx.quadraticCurveTo(24,-34,32,-40);
-    ctx.lineTo(30,-33); ctx.quadraticCurveTo(20,-28,10,-24);
-    ctx.closePath(); ctx.fill();
+    c.fillStyle = uniform;
+    c.beginPath();
+    c.moveTo(9,-36); c.quadraticCurveTo(24,-34,32,-40);
+    c.lineTo(30,-33); c.quadraticCurveTo(20,-28,10,-24);
+    c.closePath(); c.fill();
 
     // tête + peau
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.arc(1,-49, 9, 0, Math.PI*2);
-    ctx.fill();
+    c.fillStyle = skin;
+    c.beginPath();
+    c.arc(1,-49, 9, 0, Math.PI*2);
+    c.fill();
 
     // casque avec couvre-casque sable + filet
-    ctx.fillStyle = helmet;
-    ctx.beginPath();
-    ctx.arc(1,-51, 10, Math.PI, 0);
-    ctx.lineTo(11,-49);
-    ctx.quadraticCurveTo(1,-46,-9,-49);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = strap;
-    ctx.lineWidth=1;
+    c.fillStyle = helmet;
+    c.beginPath();
+    c.arc(1,-51, 10, Math.PI, 0);
+    c.lineTo(11,-49);
+    c.quadraticCurveTo(1,-46,-9,-49);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = strap;
+    c.lineWidth=1;
     for(let i=-7;i<=7;i+=3.5){
-      ctx.beginPath(); ctx.moveTo(i,-58); ctx.lineTo(i+2,-49); ctx.stroke();
+      c.beginPath(); c.moveTo(i,-58); c.lineTo(i+2,-49); c.stroke();
     }
     // jugulaire
-    ctx.beginPath();
-    ctx.moveTo(-6,-46); ctx.lineTo(-2,-40); ctx.moveTo(8,-46); ctx.lineTo(4,-40);
-    ctx.stroke();
+    c.beginPath();
+    c.moveTo(-6,-46); c.lineTo(-2,-40); c.moveTo(8,-46); c.lineTo(4,-40);
+    c.stroke();
 
-    // fusil / lunette de visée
-    ctx.strokeStyle = '#211d15';
-    ctx.lineWidth=4.5;
-    ctx.beginPath();
-    ctx.moveTo(11,-38);
-    ctx.lineTo(50,-45);
-    ctx.stroke();
-    ctx.lineWidth=3;
-    ctx.beginPath();
-    ctx.moveTo(2,-27);
-    ctx.lineTo(33,-36);
-    ctx.stroke();
-    // lunette
-    ctx.strokeStyle = '#161310';
-    ctx.lineWidth=3;
-    ctx.beginPath();
-    ctx.moveTo(24,-40); ctx.lineTo(34,-43);
-    ctx.stroke();
+    // fusil (selon l'arme équipée)
+    c.strokeStyle = weapon.body; c.lineWidth = weapon.bodyW;
+    c.beginPath(); c.moveTo(11,-38); c.lineTo(weapon.muzzle[0], weapon.muzzle[1]); c.stroke();
+    c.lineWidth = 3;
+    c.beginPath(); c.moveTo(2,-27); c.lineTo(weapon.guard[0], weapon.guard[1]); c.stroke();
+    if(weapon.scope){
+      c.strokeStyle = weapon.scope.color; c.lineWidth = weapon.scope.w;
+      c.beginPath(); c.moveTo(weapon.scope.a[0], weapon.scope.a[1]); c.lineTo(weapon.scope.b[0], weapon.scope.b[1]); c.stroke();
+    }
+    if(weapon.mag){
+      c.fillStyle = weapon.mag;
+      c.beginPath(); c.moveTo(23,-37); c.lineTo(29,-38); c.lineTo(31,-26); c.lineTo(25,-25); c.closePath(); c.fill();
+    }
     // crosse
-    ctx.fillStyle = '#3a2f1e';
-    ctx.beginPath();
-    ctx.moveTo(1,-30); ctx.lineTo(-8,-26); ctx.lineTo(-6,-20); ctx.lineTo(4,-25);
-    ctx.closePath(); ctx.fill();
+    c.fillStyle = weapon.stock;
+    c.beginPath();
+    c.moveTo(1,-30); c.lineTo(-8,-26); c.lineTo(-6,-20); c.lineTo(4,-25);
+    c.closePath(); c.fill();
 
-    // muzzle flash
-    if(muzzleFlash>0){
-      ctx.save();
-      ctx.globalAlpha = muzzleFlash;
-      ctx.fillStyle = getCSS('--tracer');
-      ctx.beginPath();
-      ctx.arc(50,-45,7*muzzleFlash+3,0,Math.PI*2);
-      ctx.fill();
-      ctx.restore();
+    // flash de tir
+    if(flash>0){
+      c.save();
+      c.globalAlpha = flash;
+      c.fillStyle = weapon.tracer;
+      c.beginPath();
+      c.arc(weapon.muzzle[0], weapon.muzzle[1], weapon.flashR*flash+3, 0, Math.PI*2);
+      c.fill();
+      c.restore();
     }
 
-    ctx.restore();
+    c.restore();
+  }
+
+  function drawSoldier(){
+    drawSoldierSprite(ctx, soldierX(), soldierY(), 1.35, currentOutfit(), currentWeapon(), muzzleFlash);
   }
 
   // ---------- Loop ----------
@@ -942,9 +1137,160 @@
     state='playing';
   });
 
+  // ---------- Retour à l'accueil (depuis la pause ou la défaite) ----------
+  function goHome(){
+    ['pause-overlay','over-overlay','account-overlay','equip-overlay'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+    reset();
+    state='start';
+    activeWords=[]; targetWord=null; tracers=[]; scorePopups=[]; muzzleFlash=0;
+    document.getElementById('target-word').innerHTML='';
+    document.getElementById('start-overlay').classList.remove('hidden');
+    refreshAccountUI();
+    refreshUpdateBanner();
+  }
+  document.getElementById('pause-home-btn').addEventListener('click', goHome);
+  document.getElementById('over-home-btn').addEventListener('click', goHome);
+
+  // ---------- Écran Équipement ----------
+  const equipCanvas = document.getElementById('equip-preview');
+  const equipCtx = equipCanvas.getContext('2d');
+  function drawEquipPreview(){
+    const c = equipCtx, w = equipCanvas.width, h = equipCanvas.height;
+    c.clearRect(0,0,w,h);
+    const g = c.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,'#241531'); g.addColorStop(0.62,'#c9622b'); g.addColorStop(1,'#c9622b');
+    c.fillStyle = g; c.fillRect(0,0,w,h);
+    c.fillStyle = '#ffd27a'; c.beginPath(); c.arc(w*0.8, h*0.64, 17, 0, Math.PI*2); c.fill();
+    c.fillStyle = '#a67c4e'; c.beginPath(); c.moveTo(0,h*0.72);
+    c.quadraticCurveTo(w*0.27,h*0.58,w*0.54,h*0.74); c.quadraticCurveTo(w*0.8,h*0.88,w,h*0.70);
+    c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill();
+    c.fillStyle = '#8a5f3a'; c.beginPath(); c.moveTo(0,h*0.88);
+    c.quadraticCurveTo(w*0.35,h*0.76,w*0.65,h*0.89); c.quadraticCurveTo(w*0.85,h*0.96,w,h*0.88);
+    c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill();
+    const wp = currentWeapon(), sc = 1.45, sx = w*0.32, sy = h*0.6;
+    drawSoldierSprite(c, sx, sy, sc, currentOutfit(), wp, 0);
+    const mx = sx + wp.muzzle[0]*sc, my = sy + wp.muzzle[1]*sc;
+    c.strokeStyle = wp.tracer; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(mx+5,my); c.lineTo(w-12,my-6); c.stroke();
+  }
+
+  function renderEquipment(){
+    const pts = recordPoints();
+    const build = (list, key, containerId, swatchFn)=>{
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      list.forEach(item=>{
+        const unlocked = pts >= item.need;
+        const equipped = unlocked && loadout[key]===item.id;
+        const card = document.createElement('button');
+        card.className = 'equip-card' + (equipped ? ' selected' : '') + (unlocked ? '' : ' locked');
+        const sw = document.createElement('div'); sw.className = 'equip-swatch';
+        swatchFn(item).forEach(col=>{ const sp = document.createElement('span'); sp.style.background = col; sw.appendChild(sp); });
+        const nm = document.createElement('div'); nm.className = 'equip-name'; nm.textContent = item.name;
+        const nd = document.createElement('div'); nd.className = 'equip-need';
+        nd.textContent = unlocked ? (equipped ? '✓ Équipé' : 'Disponible') : '🔒 ' + item.need + ' pts';
+        card.appendChild(sw); card.appendChild(nm); card.appendChild(nd);
+        card.addEventListener('click', ()=>{
+          if(!unlocked){
+            document.getElementById('equip-next').textContent = '🔒 ' + item.name + ' : encore ' + (item.need-pts) + ' pts pour le débloquer (record à ' + item.need + ' pts).';
+            return;
+          }
+          loadout[key] = item.id; saveLoadout(); renderEquipment();
+        });
+        container.appendChild(card);
+      });
+    };
+    build(OUTFITS,'outfit','equip-outfits', o=>[o.uniform,o.vest,o.helmet]);
+    build(WEAPONS,'weapon','equip-weapons', w=>[w.body,w.stock,w.tracer]);
+
+    const r = rankFor(pts), n = nextRank(pts);
+    document.getElementById('equip-rank').textContent = '🎖 Grade : ' + r.name + ' · record : ' + pts + ' pts';
+    const locked = OUTFITS.map(o=>({n:'Tenue ' + o.name, need:o.need})).concat(WEAPONS.map(w=>({n:w.name, need:w.need}))).filter(x=>x.need>pts).sort((a,b)=>a.need-b.need);
+    document.getElementById('equip-next').textContent = locked.length
+      ? 'Prochain déblocage : ' + locked[0].n + ' à ' + locked[0].need + ' pts (encore ' + (locked[0].need-pts) + ' pts).'
+      : 'Tout est débloqué, bravo ! 🎉';
+    drawEquipPreview();
+  }
+  document.getElementById('equip-btn').addEventListener('click', ()=>{
+    renderEquipment();
+    document.getElementById('equip-overlay').classList.remove('hidden');
+  });
+  document.getElementById('equip-close-btn').addEventListener('click', ()=>{
+    document.getElementById('equip-overlay').classList.add('hidden');
+  });
+
   resize();
   drawScene(0);
   requestAnimationFrame(loop);
+
+  // ---------- Installation comme application (icône sur le bureau / l'écran d'accueil) ----------
+  const installBtn = document.getElementById('install-btn');
+  let deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', e=>{
+    e.preventDefault(); deferredInstall = e; installBtn.style.display = 'inline-block';
+  });
+  installBtn.addEventListener('click', async ()=>{
+    if(!deferredInstall) return;
+    deferredInstall.prompt();
+    try{ await deferredInstall.userChoice; }catch(e){}
+    deferredInstall = null; installBtn.style.display = 'none';
+  });
+  window.addEventListener('appinstalled', ()=>{ installBtn.style.display = 'none'; });
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  if(isIOS && !isStandalone) document.getElementById('ios-hint').style.display = 'block';
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+    window.addEventListener('load', ()=>{ navigator.serviceWorker.register('./sw.js').catch(()=>{}); });
+  }
+
+  // ---------- Mises à jour : « Nouveautés » + bannière « mise à jour disponible » ----------
+  // À chaque mise à jour, on change APP_VERSION ici ET « version » dans version.json (avec la liste des nouveautés).
+  const APP_VERSION = '1.3.0';
+  const updateBanner = document.getElementById('update-banner');
+  const updateOverlay = document.getElementById('update-overlay');
+  let pendingUpdate = null;
+
+  function showWhatsNew(info){
+    document.getElementById('update-version').textContent = 'Version ' + info.version + (info.date ? ' · ' + info.date : '');
+    const list = document.getElementById('update-notes');
+    list.innerHTML = '';
+    (info.notes || []).forEach(n=>{ const li = document.createElement('li'); li.textContent = n; list.appendChild(li); });
+    updateOverlay.classList.remove('hidden');
+  }
+  document.getElementById('update-ok').addEventListener('click', ()=>updateOverlay.classList.add('hidden'));
+
+  // la bannière ne s'affiche jamais pendant une partie
+  function refreshUpdateBanner(){
+    updateBanner.style.display = (pendingUpdate && state!=='playing') ? 'block' : 'none';
+  }
+  async function applyUpdate(){
+    try{
+      if('caches' in window){ const keys = await caches.keys(); await Promise.all(keys.map(k=>caches.delete(k))); }
+    }catch(e){}
+    location.reload();
+  }
+  document.getElementById('update-now').addEventListener('click', applyUpdate);
+
+  async function checkForUpdate(initial){
+    try{
+      const res = await fetch('version.json?ts=' + Date.now(), { cache:'no-store' });
+      if(!res.ok) return;
+      const info = await res.json();
+      if(info.version !== APP_VERSION){ pendingUpdate = info; refreshUpdateBanner(); return; }
+      pendingUpdate = null; refreshUpdateBanner();
+      if(initial){
+        let seen = null, returning = false;
+        try{ seen = localStorage.getItem('tireur_sahel_seen_version'); returning = !!localStorage.getItem('tireur_sahel_best'); }catch(e){}
+        if(seen !== info.version){
+          try{ localStorage.setItem('tireur_sahel_seen_version', info.version); }catch(e){}
+          if(seen || returning) showWhatsNew(info);
+        }
+      }
+    }catch(e){ /* hors-ligne ou fichier absent : on ignore */ }
+  }
+  checkForUpdate(true);
+  setInterval(()=>checkForUpdate(false), 60000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkForUpdate(false); });
 })();
 </script>
 </body>
